@@ -209,17 +209,20 @@ if ((empty($qid)) AND (!empty($item['P496']))) {
 // Q-ID des Familiennamen - erstmal noch ohne Adelstitel "von"
 // es gibt auch Fälle, in denen es keinen Familiennamen hat
 if (!empty($famname)) {
-	$query='SELECT (STRAFTER(STR(?u),"y/") AS ?q) WHERE {?u rdfs:label "'.$famname.'"@de; wdt:P31 ?s.?s (wdt:P279*) wd:Q101352}';
-	$item['P734'][0]=sparql($query)['q']['value'];
+	$query='SELECT (STRAFTER(STR(?u),"y/") AS ?q) WHERE { VALUES (?name ?rang) { ("'.$famname.'"@de 1) ("'.$famname.'"@mul 2) }
+	?u (rdfs:label|wdt:P1705) ?name; wdt:P31 ?s.?s (wdt:P279*) wd:Q101352} ORDER BY ?rang STRLEN(STR(?u)) ?u';
+	$data=sparql($query);
+	if (!empty($data['q']['value'])) $item['P734'][0]=$data['q']['value'];
 }
 $g=0;  // Q-ID der Vornamen mit Geschlecht, Sortierung nach numerischem QID-Wert  
 if (is_array($vornamen) && $vornamen) foreach ($vornamen as $vorname){	// wenn Array > 0
 	$query='SELECT (STRAFTER(STR(?v),"y/") AS ?q) (SUBSTR(STR(?s),40) AS ?g) WHERE { VALUES ?s {wd:Q12308941 wd:Q11879590} 
-		?v rdfs:label "'.$vorname.'"@de; wdt:P31 ?s} ORDER BY STRLEN(STR(?v)) ?v';
-	$data =sparql($query);
-	$item['P735'][]=$data['q']['value'];
+	VALUES (?name ?rang) { ("'.$vorname.'"@de 1) ("'.$vorname.'"@mul 2) }
+	?v (rdfs:label|wdt:P1705) ?name; wdt:P31 ?s} ORDER BY ?rang STRLEN(STR(?v)) ?v';
+	$data=sparql($query);
+	if (!empty($data['q']['value'])) $item['P735'][]=$data['q']['value'];
 	if (empty($item['P21'][0])) { // nur wenn in GND nicht belegt, was durchaus vorkommt
-		switch ($data['g']['value']) {
+		switch ($data['g']['value'] ?? '') {
 			case '0': $g++; //weibl. Vorname
 				break;
 			case '1': $g--; //männl. Vorname
