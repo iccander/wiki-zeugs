@@ -118,7 +118,6 @@ $map=['placeOfBirth'=>'P19',
 'affiliation'=>'P463', // hier hatte ich usrspr. P1416, zu P463 (Mitglied von) 
 'hasAssociate'=>'P463',// geändert, da P1416 bei Wikidata-Personen selten genutzt wird.
 'relatedCorporateBody'=>'P1416', //same, https://d-nb.info/standards/elementset/gnd#relatedCorporateBody
-'functionOrRole'=>'P39',
 'hasTeacher'=>'P1066', // WD: student of, https://d-nb.info/standards/elementset/agrelon#hasTeacher 
 'hasStudent'=>'P802', // https://d-nb.info/standards/elementset/agrelon#hasStudent
 'functionOrRole'=>'P39',
@@ -153,7 +152,7 @@ foreach ($gnds as $property => $values) { // GNDs den jeweiligen Wikidata-Eigens
         if (!empty($lookup[$lobidGND])) { 
             $targetQid = $lookup[$lobidGND];
             if ($property === 'ELTERN') {
-                $g = sparql('SELECT (STRAFTER(STR(?sex), "y/") AS ?q) WHERE { wd:'.$targetQid.' wdt:P21 ?sex }')['q']['value'] ?? '';
+                $g = sparql('SELECT (STRAFTER(STR(?sex), "/entity/") AS ?q) WHERE { wd:'.$targetQid.' wdt:P21 ?sex }')['q']['value'] ?? '';
                 $item[$g === $w ? 'P25' : 'P22'][] = $targetQid;  // Mutter oder Vater (Fallback)
             } else $item[$property][] = $targetQid; 
         } else $missing[] = $lobidGND;
@@ -175,7 +174,7 @@ foreach(($lobid["languageCode"] ?? []) as $spr){
 			case 'fre': $item['P1412'][]="Q150"; 
 				break;
 			default: 
-				$query='SELECT (STRAFTER(STR(?u),"y/") AS ?q) WHERE {?u wdt:P219 "'.$iso.'"}';
+				$query='SELECT (STRAFTER(STR(?u),"/entity/") AS ?q) WHERE {?u wdt:P219 "'.$iso.'"}';
 				$item['P1412'][]=sparql($query)['q']['value'];
 		}
 	}
@@ -203,20 +202,20 @@ if (empty($qid)) $qid=sparqlGND($gnd, $item['P214'][0] ?? null);  // nur noch VI
 
 // ORCID match
 if ((empty($qid)) AND (!empty($item['P496']))) {
-	$query='SELECT (STRAFTER(STR(?u),"y/") AS ?q) WHERE {?u wdt:P496 '.$item['P496'][0].'}';
+	$query='SELECT (STRAFTER(STR(?u),"/entity/") AS ?q) WHERE {?u wdt:P496 '.$item['P496'][0].'}';
 	$qid=sparql($query)['q']['value'];
 }
 // Q-ID des Familiennamen - erstmal noch ohne Adelstitel "von"
 // es gibt auch Fälle, in denen es keinen Familiennamen hat
 if (!empty($famname)) {
-	$query='SELECT (STRAFTER(STR(?u),"y/") AS ?q) WHERE { VALUES (?name ?rang) { ("'.$famname.'"@de 1) ("'.$famname.'"@mul 2) }
+	$query='SELECT (STRAFTER(STR(?u),"/entity/") AS ?q) WHERE { VALUES (?name ?rang) { ("'.$famname.'"@de 1) ("'.$famname.'"@mul 2) }
 	?u (rdfs:label|wdt:P1705) ?name; wdt:P31 ?s.?s (wdt:P279*) wd:Q101352} ORDER BY ?rang STRLEN(STR(?u)) ?u';
 	$data=sparql($query);
 	if (!empty($data['q']['value'])) $item['P734'][0]=$data['q']['value'];
 }
 $g=0;  // Q-ID der Vornamen mit Geschlecht, Sortierung nach numerischem QID-Wert  
 if (is_array($vornamen) && $vornamen) foreach ($vornamen as $vorname){	// wenn Array > 0
-	$query='SELECT (STRAFTER(STR(?v),"y/") AS ?q) (SUBSTR(STR(?s),40) AS ?g) WHERE { VALUES ?s {wd:Q12308941 wd:Q11879590} 
+	$query='SELECT (STRAFTER(STR(?v),"/entity/") AS ?q) (SUBSTR(STR(?s),40) AS ?g) WHERE { VALUES ?s {wd:Q12308941 wd:Q11879590} 
 	VALUES (?name ?rang) { ("'.$vorname.'"@de 1) ("'.$vorname.'"@mul 2) }
 	?v (rdfs:label|wdt:P1705) ?name; wdt:P31 ?s} ORDER BY ?rang STRLEN(STR(?v)) ?v';
 	$data=sparql($query);
@@ -240,7 +239,7 @@ if (empty($qid)){
 	$ref="LAST\t";   // Referenz auf neu angelegtes
 	echo '<div style="float:left;margin-right:10px;"><label for="wikidata">Wikidata</label>';
 	echo '<select id="wikidata" style="background-color:White;width:350px"><option value="LAST">-- unverknüpfte Person auswählen --</option>';	
-	$query='SELECT DISTINCT (STRAFTER(STR(?item),"y/") AS ?q) ?itemLabel ?itemDescription 
+	$query='SELECT DISTINCT (STRAFTER(STR(?item),"/entity/") AS ?q) ?itemLabel ?itemDescription 
 (GROUP_CONCAT(DISTINCT YEAR(?dob); SEPARATOR = "/") AS ?geb) 
 (GROUP_CONCAT(DISTINCT YEAR(?dod); SEPARATOR = "/") AS ?tod) WHERE {
  VALUES ?such {"'.$label.'"@de "'.$label.'"@en "'.$label.'"@fr "'.$label.'"@mul "'.$label.'"@it}
@@ -291,7 +290,7 @@ foreach (array_keys($item) as $key) {
 	foreach ($item[$key] as $i) {
 		if (empty($i)) continue;
 		if (isset($familymap[$key])) { // Spezialfälle Verwandte P1038 mit P1039-Qualifikator
-			$sex = sparql('SELECT (STRAFTER(STR(?sex), "y/") AS ?q) WHERE { wd:'.$i.' wdt:P21 ?sex }')['q']['value'] ?? '';
+			$sex = sparql('SELECT (STRAFTER(STR(?sex), "/entity/") AS ?q) WHERE { wd:'.$i.' wdt:P21 ?sex }')['q']['value'] ?? '';
 			$qs.= "{$ref}{$verwandte}\t{$i}";
 			if (!empty($familymap[$key][$sex])) $qs .= "\tP1039\t".$familymap[$key][$sex];
 			$qs .= $gndheute;
