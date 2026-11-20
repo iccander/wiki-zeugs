@@ -245,7 +245,8 @@ if (empty($qid)){
       (rdfs:label|skos:altLabel) ?such.
     OPTIONAL { ?item wdt:P569 ?dob. }
     OPTIONAL { ?item wdt:P570 ?dod. }
-  } MINUS { ?item wdt:P227 ?gnd }
+    FILTER NOT EXISTS { ?item wdt:P227 [] }
+  }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "de,mul,en,fr,it". } }
 GROUP BY ?item ?itemLabel ?itemDescription
 ORDER BY DESC (?geb) 
