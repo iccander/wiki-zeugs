@@ -15,13 +15,18 @@
 <img src="https://upload.wikimedia.org/wikipedia/commons/6/66/Wikidata-logo-en.svg" height="50" alt="Wikidata" lang="en" loading="lazy" align="middle"></p>
 <?php 
 include_once 'queries.php';
-$missing=[]; $item=[]; $wirkung=[]; $qs='';
+$lobid=$item=$missing=$wirkung=$gnds=$QidByGND=$sexByQid=$union=[];
+$qs='';
+function flip(string $fullname):string {  // Bsp.: "Schwerin, Johann Christoph Herrmann, Graf von"
+	if (($p=strpos($fullname,', ')) !== false) return str_replace(',','',substr($fullname,$p+2)).' '.substr($fullname,0,$p);
+	else return $fullname; // wenn Name ohne Komma
+}
 echo '<form action="'.htmlspecialchars($_SERVER["SCRIPT_NAME"]).'" method="GET">';
 echo '<div style="float:left;margin-right:15px;">';
 echo '<label for="person">Person in GND</label>'; 
 echo '<input type="text" id="person" class="search-gnd" style="width:250px" placeholder="suchen"/></div>';
 echo '<div style="float:left;margin-right:15px;"><label for="id">GND-ID</label><input type="text" name="gnd" id="id" style="width: 80px" '; 
-echo ($gnd=trim($_REQUEST['gnd'] ?? '')) ? 'value="'.$gnd.'">' : 'placeholder="eingeben">';
+echo ($gnd=trim($_REQUEST['gnd'] ?? '')) ? 'value="'.$gnd.'">': 'placeholder="eingeben">';
 ?>
 </div>
 <input type="image" src="https://upload.wikimedia.org/wikipedia/commons/8/83/Wikidata-check.svg" height="45" alt="Submit" style="float:left;padding-top:15px;margin-right:35px;">
@@ -30,16 +35,11 @@ if ($gnd !== '') $lobid=lobid($gnd);
 if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 	
 // Auslesen spezieller Eigenschaften insb. Namen
-	$vornamen = preg_split('/\s+/', trim($lobid["preferredNameEntityForThePerson"]["forename"][0] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
-	$famname  = trim($lobid["preferredNameEntityForThePerson"]["surname"][0] ?? '');
-	
-	function flip(string $fullname): string
-		{   // Bsp.: "Schwerin, Johann Christoph Herrmann, Graf von"
-			if (($p=strpos($fullname,', ')) !== false) {
-				return str_replace(',','',substr($fullname,$p+2)).' '.substr($fullname,0,$p);}
-			else return $fullname; // wenn Name ohne Komma
-		}
-	$label = flip($lobid["preferredName"] ?? '');
+	$vornamen=$lobid["preferredNameEntityForThePerson"]["forename"][0] ?? '';
+	$vornamen=preg_replace('/(?<!-)\b\p{L}\.(?:[\s-]*\p{L}\.)*(?![-\p{L}])\s*/u','',$vornamen); // Initialen wie H., H. J., H.-J. entfernen
+	$vornamen=preg_split('/\s+/',trim($vornamen),-1,PREG_SPLIT_NO_EMPTY);
+	$famname =trim($lobid["preferredNameEntityForThePerson"]["surname"][0] ?? '');
+	$label=flip($lobid["preferredName"] ?? '');
 	
 	if ($info = array_filter((array)($lobid["biographicalOrHistoricalInformation"] ?? [])))
 		$item['Dde'][0] = quote(implode(', ', $info));
