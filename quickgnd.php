@@ -87,16 +87,13 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 	// Lebensdaten
 	$tag='T00:00:00Z/11';
 	$jahr='-00-00T00:00:00Z/9';
-	foreach (['dateOfBirth' => 'P569', 'dateOfDeath' => 'P570'] as $field => $prop) {
-		$len  = strlen($date = $lobid[$field][0] ?? '');
-		if ($len === 4)  $item[$prop][0] = '+' . $date . $jahr;
-		if ($len === 10) $item[$prop][0] = '+' . $date . $tag;
+	foreach (['dateOfBirth'=>'P569','dateOfDeath'=>'P570'] as $field=>$prop) {
+		$len=strlen($date=$lobid[$field][0] ?? '');
+		if ($len === 4)  $item[$prop][0]='+'.$date.$jahr;
+		if ($len === 10) $item[$prop][0]='+'.$date.$tag;
 	}
-	if (($period = trim($lobid["periodOfActivity"][0] ?? '')) !== '') {
-		strlen($period) === 4
-			? $item['P1317'][]='+'.$period . $jahr
-			: $wirkung = preg_split('/\s*-\s*/', $period);
-	}
+	if (($period=trim($lobid["periodOfActivity"][0] ?? '')) !== '')
+		strlen($period) === 4 ? $item['P1317'][]='+'.$period.$jahr : $wirkung=preg_split('/\s*-\s*/', $period);
 	if (!empty($wirkung[1])) {
 		if (strlen($wirkung[1])===4) $item['P2032'][]='+'.$wirkung[1].$jahr;
 		if (strlen($wirkung[0])===4) $item['P2031'][]='+'.$wirkung[0].$jahr;
@@ -104,7 +101,7 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 	// Lobid-Kennung => Wikidata Property, mit GND-IDs --> z.B. $lobid["placeOfBirth"][0]["id"]
 	// https://d-nb.info/standards/elementset/gnd#acquaintanceshipOrFriendship
 	$verwandte='P1038';
-	$map=['placeOfBirth'=>'P19',
+	$properties=['placeOfBirth'=>'P19',
 	'placeOfDeath'=>'P20',
 	'placeOfActivity'=>'P937',
 	'titleOfNobility'=>'P97',
@@ -137,34 +134,31 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 	'hasGrandChild'=>'ENKEL',
 	'familialRelationship'=>$verwandte // Sammelbecken nicht diversifizierter Familienangehöriger
 	];
-	$familymap = ['OMAOPA' => [$m => 'Q9238344', $w => 'Q9235758'],
+	$familymap=['OMAOPA' => [$m => 'Q9238344', $w => 'Q9235758'],
 		'ONKELTANTE' => [$m => 'Q76557',$w => 'Q76507'],
 		'ENKEL' => [$m => 'Q11921506',$w => 'Q19756330'],
-		'NICHTENEFFE' => [$m => 'Q15224724',$w => 'Q3403377']
-		];
-	$gnds = [];  // gebündelte SPARQL-Abfrage aller in $map definierten GNDs auf einmal
-	foreach (array_keys($map) as $key) {
-		foreach (($lobid[$key] ?? []) as $prop) {
-			$lobidGND = substr(strrchr($prop["id"], "/"), 1);
-			$lobidGND && $gnds[$map[$key]][] = $lobidGND;
+		'NICHTENEFFE' => [$m => 'Q15224724',$w => 'Q3403377']];
+	foreach (array_keys($properties) as $property) { // gebündelte SPARQL-Abfrage aller in $properties definierten GNDs auf einmal
+		foreach (($lobid[$property] ?? []) as $prop) {
+			$lobidGND=substr(strrchr($prop["id"], "/"), 1);
+			$lobidGND && $gnds[$properties[$property]][]=$lobidGND;
 		}
 	}
-	$flatGnds = !empty($gnds) ? array_merge(...array_values($gnds)) : [];   // GNDs aus $gnds flachziehen
-	$allgnds = array_unique([...$flatGnds, $gnd]); // Dubletten entfernen; Qid der eigenen GND in Wikidata gleich mit nachschlagen
-	$table = sparqlfeld('SELECT DISTINCT (STRAFTER(STR(?u), "/entity/") AS ?qid) ?gnd WHERE { VALUES ?gnd { "'.implode('" "',$allgnds).'" } ?u p:P227 ?g . ?g ps:P227 ?gnd .}');
-	$lookup=[];
-	foreach ($table as $row) if (!empty($row['gnd']['value']) && !empty($row['qid']['value'])) {
-		$lookup[$row['gnd']['value']] = $row['qid']['value'];
+	$flatGnds=!empty($gnds) ? array_merge(...array_values($gnds)) : [];   // GNDs aus $gnds flachziehen
+	$allgnds=array_unique([...$flatGnds,$gnd]); // Dubletten entfernen; Qid der eigenen GND in Wikidata gleich mit nachschlagen
+	$rows=sparqlfeld('SELECT DISTINCT (STRAFTER(STR(?u), "/entity/") AS ?qid) ?gnd (STRAFTER(STR(?sexUri), "/entity/") AS ?sex) WHERE { VALUES ?gnd { "'
+		.implode('" "',$allgnds).'" } ?u p:P227 ?g . ?g ps:P227 ?gnd . OPTIONAL { ?u wdt:P21 ?sexUri . } }');
+	foreach ($rows as $row) if (!empty($row['gnd']['value']) && !empty($row['qid']['value'])) {
+		$QidByGND[$row['gnd']['value']]=$row['qid']['value'];                                   //Lookup-Tabelle für Qid u.
+		if (!empty($row['sex']['value'])) $sexByQid[$row['qid']['value']]=$row['sex']['value']; //... für Geschlecht (von Verwandten)
 	}
 	foreach ($gnds as $property => $values) { // GNDs den jeweiligen Wikidata-Eigenschaften zuordnen
 		foreach ($values as $lobidGND) {
-			if (!empty($lookup[$lobidGND])) { 
-				$targetQid = $lookup[$lobidGND];
-				if ($property === 'ELTERN') {
-					$g = sparql('SELECT (STRAFTER(STR(?sex), "/entity/") AS ?q) WHERE { wd:'.$targetQid.' wdt:P21 ?sex }')['q']['value'] ?? '';
-					$item[$g === $w ? 'P25' : 'P22'][] = $targetQid;  // Mutter oder Vater (Fallback)
-				} else $item[$property][] = $targetQid; 
-			} else $missing[] = $lobidGND;
+			if (!empty($QidByGND[$lobidGND])) { 
+				if ($property === 'ELTERN')   // Mutter oder Vater (Fallback)
+					$item[($sexByQid[$QidByGND[$lobidGND]] ?? '') === $w ?'P25':'P22'][]=$QidByGND[$lobidGND];
+				else $item[$property][]=$QidByGND[$lobidGND]; 
+			} else $missing[]=$lobidGND;
 		}
 	}
 	// Homepages
