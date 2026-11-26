@@ -33,47 +33,56 @@ echo ($gnd=trim($_REQUEST['gnd'] ?? '')) ? 'value="'.$gnd.'">': 'placeholder="ei
 <?php
 if ($gnd !== '') $lobid=lobid($gnd); 
 if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
-	
+
 // Auslesen spezieller Eigenschaften insb. Namen
 	$vornamen=$lobid["preferredNameEntityForThePerson"]["forename"][0] ?? '';
 	$vornamen=preg_replace('/(?<!-)\b\p{L}\.(?:[\s-]*\p{L}\.)*(?![-\p{L}])\s*/u','',$vornamen); // Initialen wie H., H. J., H.-J. entfernen
 	$vornamen=preg_split('/\s+/',trim($vornamen),-1,PREG_SPLIT_NO_EMPTY);
 	$famname =trim($lobid["preferredNameEntityForThePerson"]["surname"][0] ?? '');
 	$label=flip($lobid["preferredName"] ?? '');
-	
-	if ($info = array_filter((array)($lobid["biographicalOrHistoricalInformation"] ?? [])))
-		$item['Dde'][0] = quote(implode(', ', $info));
+
+	if ($info=array_filter((array)($lobid["biographicalOrHistoricalInformation"] ?? [])))
+		$item['Dde'][0]=quote(implode(', ', $info));
 	// Implode statt Schleife! Bsp.: https://lobid.org/gnd/107830498X.json
-	
+
 	foreach (($lobid["variantName"]??[]) as $alias) $item["Ade"][]=quote(flip($alias));
-	
+
 	foreach (($lobid["pseudonym"]??[]) as $pseudonym) {
 		if (!empty($pseudonym["label"])) $item['P742'][]=quote(flip($pseudonym["label"]));
 	}
-	if (!empty($lobid["academicDegree"][0])) { // https://lobid.org/gnd/118803050.json  
-		$grad = $lobid["academicDegree"][0];
-		if (str_contains($grad,'Dipl.-Ing.')) $item['P512'][] = "Q25929244";
-		if (str_contains($grad,'Mag.')) $item['P512'][] = "Q1589434";
-		if (str_contains($grad,'Master')) $item['P512'][] = "Q183816";
-		if (str_contains($grad,'Dr.')) { 
-			$dr = "Q4618975"; 
-			if (str_contains($grad,'med. dent.')) $dr = "Q12198834"; 
-			elseif (str_contains($grad,'med.')) $dr = "Q913404"; 
-			if (str_contains($grad,'rer. nat.')) $dr = "Q503765"; 
-			if (str_contains($grad,'Ing.')) $dr = "Q1253774"; 
-			if (str_contains($grad,'phil.')) $dr = "Q46996674"; 
-			if (str_contains($grad,'iur.') || str_contains($grad,'jur.')) $dr = "Q959320"; 
-			if (str_contains($grad,'agr.')) $dr = "Q11408914"; 
-			$item['P512'][] = $dr; 
-		} 
+	if (!empty($lobid["academicDegree"][0])) {
+		$degrees=[					 // https://de.wikipedia.org/wiki/Liste_akademischer_Grade_(Deutschland)
+		'Dr.med.dent.'=>'Q12198834', // vom speziellen zum allgemeinen
+		'Dr.med.vet.'=>'Q1862897',
+		'Dr.med.'=>'Q913404','Dr.rer.medic.'=>'Q913404','Dr.rer.med.'=>'Q913404','Dr.sc.med.'=>'Q913404','Dr.sc.hum.'=>'Q913404',
+		'Dr.rer.nat.'=>'Q503765',
+		'Dr.phil.nat.'=>'Q503765',
+		'Dr.-Ing.'=>'Q1253774','Dr.Ing.'=>'Q1253774',
+		'Dr.phil.'=>'Q46996674',
+		'Dr.beiderRechte'=>'Q2754873','DoktorbeiderRechte'=>'Q2754873',
+		'Dr.iur.'=>'Q959320','Dr.jur.'=>'Q959320',
+		'Dr.rer.pol.'=>'Q11408904',
+		'Dr.oec.'=>'Q11408904',
+		'Dr.agr.'=>'Q11408914','Dr.sc.agr.'=>'Q11408914',
+		'Dr.sc.techn.'=>'Q17281125',
+		'Dr.sc.'=>'Q2248352',
+		'Dr.theol.'=>'Q1233889',
+		'PhD'=>'Q752297','Ph.D.'=>'Q752297',
+		'Dr.'=>'Q849697','Doktor'=>'Q849697',
+		'Dipl.-Ing.'=>'Q25929244','Dipl.Ing.'=>'Q25929244',  // Nicht-Doktorgrade
+		'Mag.'=>'Q1589434',
+		'Master'=>'Q183816'];
+		$grad=str_replace(' ','', $lobid["academicDegree"]); // "Dr. med. dent." --> "Dr.med.dent.")
+		foreach ($degrees as $degree =>$qid) {  
+			$grad = str_ireplace($degree, '', $grad, $count);
+			if ($count > 0) $item['P512'][] = $qid;
+		}
 	}
 	// Geschlecht
-	$m='Q6581097'; $w='Q6581072';
-	switch (substr(strrchr($lobid["gender"][0]["id"] ?? '', "#"),1)){
-		case 'male': $item['P21'][0]=$m;
-			break;
-		case 'female': $item['P21'][0]=$w;
-			break;
+	$m='Q6581097'; $w='Q6581072';  // männlich/weiblich (P21) 
+	switch (substr(strrchr($lobid["gender"][0]["id"] ?? '',"#"),1)){
+		case 'male': $item['P21'][0]=$m; break;
+		case 'female': $item['P21'][0]=$w; break;
 	}
 	// Lebensdaten
 	$tag='T00:00:00Z/11';
