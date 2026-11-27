@@ -201,30 +201,40 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 		if ($union) $qid=sparql('SELECT (STRAFTER(STR(?u), "/entity/") AS ?q) WHERE {'.implode(' UNION ',$union).'} GROUP BY ?u')['q']['value'] ?? '';
 	}
 	// Q-ID des Familiennamen - erstmal noch ohne Adelstitel "von"
-	// es gibt auch Fälle, in denen es keinen Familiennamen hat
-	if (!empty($famname)) {
-		$query='SELECT (STRAFTER(STR(?u),"/entity/") AS ?q) WHERE { VALUES (?name ?rang) { ("'.$famname.'"@de 1) ("'.$famname.'"@mul 2) }
-		?u (rdfs:label|wdt:P1705) ?name; wdt:P31 ?s.?s (wdt:P279*) wd:Q101352} ORDER BY ?rang STRLEN(STR(?u)) ?u';
-		$data=sparql($query);
-		if (!empty($data['q']['value'])) $item['P734'][0]=$data['q']['value'];
+	if (!empty($famname)) {  // es gibt auch Fälle, in denen es keinen Familiennamen hat
+		$query='SELECT (STRAFTER(STR(?u), "/entity/") AS ?q) WHERE {?u wdt:P31 ?s; rdfs:label ?label.?s wdt:P279* wd:Q101352. VALUES ?label {'
+			.quote($famname).'@de '.quote($famname).'@mul } BIND(IF(LANG(?label)="de",0,1) AS ?prio) } ORDER BY ASC(?prio) ASC(STRLEN(STR(?u))) ASC(?u)';
+		$row=sparql($query);
+		if (!empty($row['q']['value'])) $item['P734'][0]=$row['q']['value'];
 	}
-	$g=0;  // Q-ID der Vornamen mit Geschlecht, Sortierung nach numerischem QID-Wert  
-	if (is_array($vornamen) && $vornamen) foreach ($vornamen as $vorname){	// wenn Array > 0
-		$query='SELECT (STRAFTER(STR(?v),"/entity/") AS ?q) (SUBSTR(STR(?s),40) AS ?g) WHERE { VALUES ?s {wd:Q12308941 wd:Q11879590} 
-		VALUES (?name ?rang) { ("'.$vorname.'"@de 1) ("'.$vorname.'"@mul 2) }
-		?v (rdfs:label|wdt:P1705) ?name; wdt:P31 ?s} ORDER BY ?rang STRLEN(STR(?v)) ?v';
-		$data=sparql($query);
-		if (!empty($data['q']['value'])) $item['P735'][]=$data['q']['value'];
+	$g=0; // Q-ID der Vornamen mit Geschlecht nach kleinstem numerischem QID-Wert
+	$boysname ='Q12308941';
+	$girlsname='Q11879590';
+	if (is_array($vornamen) && $vornamen) { // wenn Array > 0
+		$query='SELECT ?vn (MIN(xsd:integer(STRAFTER(STR(?v), "/entity/Q"))) AS ?q) (STRAFTER(STR(?gUri), "/entity/") AS ?g)
+		WHERE { VALUES ?gUri { wd:'.$boysname.' wd:'.$girlsname.' } VALUES ?nm { ';
+		foreach ($vornamen as $vorname) $query.=' '.quote($vorname).'@de '.quote($vorname) . '@mul';
+		$query.= ' } ?v rdfs:label ?nm; wdt:P31 ?gUri. BIND(STR(?nm) AS ?vn) } GROUP BY ?vn ?gUri';
+		$rows=sparqlfeld($query);
 		if (empty($item['P21'][0])) { // nur wenn in GND nicht belegt, was durchaus vorkommt
-			switch ($data['g']['value'] ?? '') {
-				case '0': $g++; //weibl. Vorname
-					break;
-				case '1': $g--; //männl. Vorname
-			}	
+			foreach ($rows as $row) {
+				switch ($row['g']['value'] ?? '') {
+					case $girlsname: $g++; break; // weibl. Vorname
+					case $boysname:  $g--; break; // männl. Vorname
+				}
+			}
+			if ($g!=0) $item['P21'][0]=($g>0)?$w:$m;  //nur eindeutige Geschlechtszuordnung
+		}
+		foreach ($rows as $row) {
+			if (empty($row['q']['value'])) continue;
+			$genus=$row['g']['value'] ?? '';
+			if (!empty($item['P21'][0])) { // nur die zum Geschlecht passenden Vornamen
+				if (($genus === $girlsname && $item['P21'][0] === $w) || ($genus === $boysname && $item['P21'][0] === $m)) {
+					$item['P735'][]='Q'.$row['q']['value'];
+				}
+			} elseif ($genus === $girlsname) $item['P735'][]='Q'.$row['q']['value'];  //Rückfallposition Unisex- auf Mädchenname (Andrea, Maria usw.)
 		}
 	}
-	if ($g<0) $item['P21'][0]=$m; // kein Überschreiben, da nur größer
-	if ($g>0) $item['P21'][0]=$w; // wenn einmal durchlaufen, d.h. unbelegt
 	
 	// Ausgabe
 	
