@@ -194,14 +194,11 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 			}
 		}
 	}
-	// Wenn in Lobid keine Q-ID, dann in Wikidata über GND/VIAF suchen 
-	if (empty($qid)) $qid = $lookup[$gnd];  // schon in Gesamtabruf mit nachgeschlagen!
-	if (empty($qid)) $qid=sparqlGND($gnd, $item['P214'][0] ?? null);  // nur noch VIAF wirksam
-	
-	// ORCID match
-	if ((empty($qid)) AND (!empty($item['P496']))) {
-		$query='SELECT (STRAFTER(STR(?u),"/entity/") AS ?q) WHERE {?u wdt:P496 '.$item['P496'][0].'}';
-		$qid=sparql($query)['q']['value'];
+	if (empty($qid)) $qid=$QidByGND[$gnd];  // Wenn in Lobid keine Q-ID, dann aus Wikidata-Gesamtabruf
+	if (empty($qid)) {                      // und dann erst VIAF und ORCID match versuchen, 
+		if (!empty($item['P214'][0])) $union[]='{?u wdt:P214 '.$item['P214'][0].'}'; // wenn VIAF und/oder
+		if (!empty($item['P496'][0])) $union[]='{?u wdt:P496 '.$item['P496'][0].'}'; // ORCID in LOBID vorhanden
+		if ($union) $qid=sparql('SELECT (STRAFTER(STR(?u), "/entity/") AS ?q) WHERE {'.implode(' UNION ',$union).'} GROUP BY ?u')['q']['value'] ?? '';
 	}
 	// Q-ID des Familiennamen - erstmal noch ohne Adelstitel "von"
 	// es gibt auch Fälle, in denen es keinen Familiennamen hat
