@@ -245,24 +245,17 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 		echo '<div style="float:left;margin-right:10px;"><label for="wikidata">Wikidata</label>';
 		echo '<select id="wikidata" style="background-color:White;width:350px"><option value="LAST">-- unverknüpfte Person auswählen --</option>';	
 		$query='SELECT DISTINCT (STRAFTER(STR(?item),"/entity/") AS ?q) ?itemLabel ?itemDescription 
-	(GROUP_CONCAT(DISTINCT YEAR(?dob); SEPARATOR = "/") AS ?geb) 
-	(GROUP_CONCAT(DISTINCT YEAR(?dod); SEPARATOR = "/") AS ?tod) WHERE {
-	VALUES ?such {"'.$label.'"@de "'.$label.'"@en "'.$label.'"@fr "'.$label.'"@mul "'.$label.'"@it}
-	{ ?item wdt:P31 wd:Q5;
-		(rdfs:label|skos:altLabel) ?such.
-		OPTIONAL { ?item wdt:P569 ?dob. }
-		OPTIONAL { ?item wdt:P570 ?dod. }
-		FILTER NOT EXISTS { ?item wdt:P227 [] }
-	}
-	SERVICE wikibase:label { bd:serviceParam wikibase:language "de,mul,en,fr,it". } }
-	GROUP BY ?item ?itemLabel ?itemDescription
-	ORDER BY DESC (?geb) 
-	LIMIT 20';
-	$data =sparqlfeld($query);
-	foreach ($data as $datb) {
-		$feld=$datb['itemLabel']['value'].' | '.$datb['geb']['value'].'-'.$datb['tod']['value'].' | '.$datb['itemDescription']['value'];
-		echo '<option value="'.$datb['q']['value'].'">'.$feld.'</option>';
-	}
+	(GROUP_CONCAT(DISTINCT YEAR(?dob); SEPARATOR = "/") AS ?geb) (GROUP_CONCAT(DISTINCT YEAR(?dod); SEPARATOR = "/") AS ?tod) 
+	WHERE { VALUES ?such {"'.$label.'"@de "'.$label.'"@en "'.$label.'"@fr "'.$label.'"@mul "'.$label.'"@it}
+	{ ?item wdt:P31 wd:Q5; (rdfs:label|skos:altLabel) ?such.
+	OPTIONAL { ?item wdt:P569 ?dob. } OPTIONAL { ?item wdt:P570 ?dod. }
+	FILTER NOT EXISTS { ?item wdt:P227 [] }
+	} SERVICE wikibase:label { bd:serviceParam wikibase:language "de,mul,en,fr,it". } }
+	GROUP BY ?item ?itemLabel ?itemDescription ORDER BY DESC (?geb) LIMIT 20';
+		$rows=sparqlfeld($query);
+		foreach ($rows as $row) {
+			$feld=$row['itemLabel']['value'].' | '.$row['geb']['value'].'-'.$row['tod']['value'].' | '.$row['itemDescription']['value'];
+			echo '<option value="'.$row['q']['value'].'">'.$feld.'</option>'; }
 		echo '</select></div>';
 	} else {
 		$ref="{$qid}\t"; // oder auf Q-ID
@@ -272,39 +265,36 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 		// --> Wikidata
 		$query='SELECT ?itemLabel ?itemDescription (YEAR(?dob) AS ?geb) (YEAR(?dod) AS ?tod) WHERE { VALUES ?item { wd:'.$qid.
 		' } OPTIONAL { ?item wdt:P569 ?dob. } OPTIONAL { ?item wdt:P570 ?dod. } SERVICE wikibase:label {bd:serviceParam wikibase:language "de,mul,en,fr,it".}}';
-		$data =sparql($query);
-		$feld=$data['itemLabel']['value'].' | '.$data['geb']['value'].'-'.$data['tod']['value'].' | '.$data['itemDescription']['value'];
+		$row=sparql($query);
+		$feld=$row['itemLabel']['value'].' | '.$row['geb']['value'].'-'.$row['tod']['value'].' | '.$row['itemDescription']['value'];
 		echo '<select id="wikidata" style="background-color:White;width:350px"><option value="">'.$feld.'</option></select></div>';
 		} 
 	echo "{$qslabel}</label>\n";
-	
+
 	$qs.="{$ref}Lmul\t\"{$label}\"\n{$ref}Lde\t\"{$label}\"\n"; //mul: "Standard für alle Sprachen"
 	if (empty($qid)) $qs.="{$ref}P31\tQ5\n"; // Mensch nur bei neuem Eintrag
-	
+
 	$gndheute="\tS248\tQ36578\tS227\t\"{$gnd}\"\tS813\t+".date('Y-m-d').$tag."\n";
-	
-	foreach ($item as $prop => $vals) $item[$prop] = array_unique($vals);  // Dubletten innerhalb derselben Property
-	// property-übergreifende Bereinigung von potentiell doppelten Verwandtenangaben
-	$family = array_unique(array_merge(
+
+	foreach ($item as $prop => $vals) $item[$prop]=array_unique($vals);  // Dubletten innerhalb derselben Property
+	$family=array_unique(array_merge(  // property-übergreifende Bereinigung von potentiell doppelten Verwandtenangaben
 		$item['P22'] ?? [],$item['P25'] ?? [],$item['P40'] ?? [],$item['P3373'] ?? [],$item['P26'] ?? [],
 		$item['OMAOPA'] ?? [],$item['ONKELTANTE'] ?? [],$item['NICHTENEFFE'] ?? [],$item['ENKEL'] ?? []));
-	$item[$verwandte] = array_values(array_diff($item[$verwandte] ?? [], $family));
-	
+	$item[$verwandte]=array_values(array_diff($item[$verwandte] ?? [],$family));
+
 	foreach (array_keys($item) as $key) {
 		if (empty($item[$key])) continue;
 		foreach ($item[$key] as $i) {
 			if (empty($i)) continue;
 			if (isset($familymap[$key])) { // Spezialfälle Verwandte P1038 mit P1039-Qualifikator
-				$sex = sparql('SELECT (STRAFTER(STR(?sex), "/entity/") AS ?q) WHERE { wd:'.$i.' wdt:P21 ?sex }')['q']['value'] ?? '';
+				$sex=$sexByQid[$i] ?? '';  // Geschlecht aus GND-SPARQL-Abfrage
 				$qs.= "{$ref}{$verwandte}\t{$i}";
 				if (!empty($familymap[$key][$sex])) $qs .= "\tP1039\t".$familymap[$key][$sex];
 				$qs .= $gndheute;
 				continue;
-			}
-			// Ausgabe des Statements
+			}                // Ausgabe des Statements
 			$qs.= "{$ref}{$key}\t{$i}";
-			switch ($key){
-				// und der Quelle
+			switch ($key){   // und der Quelle
 				case 'Dde':  // Beschr. dt.
 				case 'Ade':  // Alias dt.	
 				case 'P734': // Familienn.
