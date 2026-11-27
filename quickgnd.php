@@ -73,9 +73,9 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 		'Mag.'=>'Q1589434',
 		'Master'=>'Q183816'];
 		$grad=str_replace(' ','', $lobid["academicDegree"]); // "Dr. med. dent." --> "Dr.med.dent.")
-		foreach ($degrees as $degree =>$qid) {  
-			$grad = str_ireplace($degree, '', $grad, $count);
-			if ($count > 0) $item['P512'][] = $qid;
+		foreach ($degrees as $degree =>$degreeqid) {  
+			$grad =str_ireplace($degree,'',$grad,$count);
+			if ($count > 0) $item['P512'][]=$degreeqid;
 		}
 	}
 	// Geschlecht
@@ -147,7 +147,7 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 	$flatGnds=!empty($gnds) ? array_merge(...array_values($gnds)) : [];   // GNDs aus $gnds flachziehen
 	$allgnds=array_unique([...$flatGnds,$gnd]); // Dubletten entfernen; Qid der eigenen GND in Wikidata gleich mit nachschlagen
 	$rows=sparqlfeld('SELECT DISTINCT (STRAFTER(STR(?u), "/entity/") AS ?qid) ?gnd (STRAFTER(STR(?sexUri), "/entity/") AS ?sex) WHERE { VALUES ?gnd { "'
-		.implode('" "',$allgnds).'" } ?u p:P227 ?g . ?g ps:P227 ?gnd . OPTIONAL { ?u wdt:P21 ?sexUri . } }');
+		.implode('" "',$allgnds).'" } ?u wdt:P227 ?gnd. OPTIONAL { ?u wdt:P21 ?sexUri. } }');
 	foreach ($rows as $row) if (!empty($row['gnd']['value']) && !empty($row['qid']['value'])) {
 		$QidByGND[$row['gnd']['value']]=$row['qid']['value'];                                   //Lookup-Tabelle für Qid u.
 		if (!empty($row['sex']['value'])) $sexByQid[$row['qid']['value']]=$row['sex']['value']; //... für Geschlecht (von Verwandten)
@@ -202,7 +202,7 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 	}
 	// Q-ID des Familiennamen - erstmal noch ohne Adelstitel "von"
 	if (!empty($famname)) {  // es gibt auch Fälle, in denen es keinen Familiennamen hat
-		$query='SELECT (STRAFTER(STR(?u), "/entity/") AS ?q) WHERE {?u wdt:P31 ?s; rdfs:label ?label.?s wdt:P279* wd:Q101352. VALUES ?label {'
+		$query='SELECT (STRAFTER(STR(?u), "/entity/") AS ?q) WHERE {?u wdt:P31 ?s; rdfs:label ?label.?s wdt:P279* wd:Q101352. VALUES ?label { '
 			.quote($famname).'@de '.quote($famname).'@mul } BIND(IF(LANG(?label)="de",0,1) AS ?prio) } ORDER BY ASC(?prio) ASC(STRLEN(STR(?u))) ASC(?u)';
 		$row=sparql($query);
 		if (!empty($row['q']['value'])) $item['P734'][0]=$row['q']['value'];
@@ -235,27 +235,29 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 			} elseif ($genus === $girlsname) $item['P735'][]='Q'.$row['q']['value'];  //Rückfallposition Unisex- auf Mädchenname (Andrea, Maria usw.)
 		}
 	}
-	
+
 	// Ausgabe
-	
+
 	$qslabel='</form><br style="clear:both;" /><label id="output" for="quickstatement">QuickStatements für GND <a href="https://lobid.org/gnd/'.$gnd.'" target="_blank" rel="noreferrer noopener">'.$gnd.'</a>';
 	if (empty($qid)){
 		$qs="CREATE\n"; // wenn nicht in Wikidata, dann anlegen
 		$ref="LAST\t";   // Referenz auf neu angelegtes
 		echo '<div style="float:left;margin-right:10px;"><label for="wikidata">Wikidata</label>';
-		echo '<select id="wikidata" style="background-color:White;width:350px"><option value="LAST">-- unverknüpfte Person auswählen --</option>';	
-		$query='SELECT DISTINCT (STRAFTER(STR(?item),"/entity/") AS ?q) ?itemLabel ?itemDescription 
-	(GROUP_CONCAT(DISTINCT YEAR(?dob); SEPARATOR = "/") AS ?geb) (GROUP_CONCAT(DISTINCT YEAR(?dod); SEPARATOR = "/") AS ?tod) 
-	WHERE { VALUES ?such {"'.$label.'"@de "'.$label.'"@en "'.$label.'"@fr "'.$label.'"@mul "'.$label.'"@it}
-	{ ?item wdt:P31 wd:Q5; (rdfs:label|skos:altLabel) ?such.
-	OPTIONAL { ?item wdt:P569 ?dob. } OPTIONAL { ?item wdt:P570 ?dod. }
-	FILTER NOT EXISTS { ?item wdt:P227 [] }
-	} SERVICE wikibase:label { bd:serviceParam wikibase:language "de,mul,en,fr,it". } }
-	GROUP BY ?item ?itemLabel ?itemDescription ORDER BY DESC (?geb) LIMIT 20';
-		$rows=sparqlfeld($query);
+		echo '<select id="wikidata" style="background-color:White;width:350px"><option value="LAST">-- unverknüpfte Person auswählen --</option>';
+		$lbl=str_replace('"','',$label);				// evtl. Anführungszeichen für SPARQL entfernen
+		foreach (['de','mul','en','fr','it'] as $lg) {  // einzelne UNION-Zweige pro Sprache optimiert für QLever
+			$zweige[]='{ ?item rdfs:label "'.$lbl.'"@'.$lg.' ; wdt:P31 wd:Q5 . }';
+			$zweige[]='{ ?item skos:altLabel "'.$lbl.'"@'.$lg.' ; wdt:P31 wd:Q5 . }';
+		}
+		$union=implode(' UNION ',$zweige);
+		// 1052684564
+		// gleichnamige Personen in Wikidata ohne GND mit Beschreibung in dt. (engl. Fallback) und Lebensjahren
+		$rows=sparqlfeld('SELECT (STRAFTER(STR(?item), "/entity/") AS ?q) (SAMPLE(COALESCE(?descDe, ?descEn)) AS ?itemDescription) (GROUP_CONCAT(DISTINCT STR(YEAR(?dob)); SEPARATOR = "/") AS ?geb) (GROUP_CONCAT(DISTINCT STR(YEAR(?dod)); SEPARATOR = "/") AS ?tod) WHERE { { ' 
+			.$union.' } FILTER NOT EXISTS { ?item wdt:P227 ?gnd } OPTIONAL { ?item schema:description ?descDe . FILTER(LANG(?descDe) = "de") } OPTIONAL { ?item schema:description ?descEn . FILTER(LANG(?descEn) = "en") } OPTIONAL { ?item wdt:P569 ?dob . } OPTIONAL { ?item wdt:P570 ?dod . } } GROUP BY ?item ORDER BY DESC(?geb) LIMIT 20');
 		foreach ($rows as $row) {
-			$feld=$row['itemLabel']['value'].' | '.$row['geb']['value'].'-'.$row['tod']['value'].' | '.$row['itemDescription']['value'];
-			echo '<option value="'.$row['q']['value'].'">'.$feld.'</option>'; }
+			$feld=$label.' | '.($row['geb']['value']??'').'-'.($row['tod']['value']??'').' | '.($row['itemDescription']['value']??'');
+			echo '<option value="'.$row['q']['value'].'">'.$feld.'</option>';
+		}
 		echo '</select></div>';
 	} else {
 		$ref="{$qid}\t"; // oder auf Q-ID
