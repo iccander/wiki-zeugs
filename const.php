@@ -1,8 +1,11 @@
 <?php
-const 
+const
 	TAGGENAU='T00:00:00Z/11', JAHRGENAU='-00-00T00:00:00Z/9',
+	
 	MALE='Q6581097', FEMALE='Q6581072',  // männlich/weiblich (P21)
+	
 	BOYSNAME  = 'Q12308941', GIRLSNAME = 'Q11879590',
+	
 	FAMILYMAP = [
     'OMAOPA'          => [MALE => 'Q9238344',  FEMALE => 'Q9235758'],
     'ONKELTANTE'      => [MALE => 'Q76557',    FEMALE => 'Q76507'],
@@ -12,7 +15,9 @@ const
     'SCHWAGER'        => [MALE => 'Q2914212',  FEMALE => 'Q3238556'],  // Schwager / Schwägerin
     'SCHWIEGERKIND'   => [MALE => 'Q3752578',  FEMALE => 'Q18489480'], // Schwiegersohn / Schwiegertochter
     'SCHWIEGERELTERN' => [MALE => 'Q13204680', FEMALE => 'Q723868']],  // Schwiegervater / Schwiegermutter
+    
     VERWANDTE = 'P1038',
+    
     PROPERTIES=['placeOfBirth'=>'P19',
 	'placeOfDeath'=>'P20',
 	'placeOfActivity'=>'P937',
@@ -48,8 +53,8 @@ const
 	'hasSiblingInlaw'=>'SCHWAGER',
 	'hasChildInlaw'=>'SCHWIEGERKIND',
 	'hasParentInlaw'=>'SCHWIEGERELTERN',
-	'familialRelationship'=>VERWANDTE // Sammelbecken nicht diversifizierter Familienangehöriger
-	],
+	'familialRelationship'=>VERWANDTE], // Sammelbecken nicht diversifizierter Familienangehöriger
+    
     DEGREES = [ // https://de.wikipedia.org/wiki/Liste_akademischer_Grade_(Deutschland)
     'Dr.med.dent.' => 'Q12198834', // vom speziellen zum allgemeinen
     'Dr.med.vet.' => 'Q1862897',
@@ -73,6 +78,7 @@ const
     'MasterofLaws' => 'Q754848', 'LL.M.' => 'Q754848',
     'MasterofBusinessAdministration' => 'Q191701', 'MBA' => 'Q191701', 'M.B.A.' => 'Q191701',
     'Master' => 'Q183816'],
+	
 	SORTIERUNG = [ // nach https://www.wikidata.org/wiki/MediaWiki:Wikibase-SortedProperties
 	'Dde',		// Beschreibung (dt.)
 	'Ade',		// Alias (dt.)
@@ -94,10 +100,10 @@ const
 	'ONKELTANTE',	// Onkel/Tante (wird zu P1038 + P1039)
 	'NICHTENEFFE',	// Nichte/Neffe (wird zu P1038 + P1039)
 	'ENKEL',		// Enkel (wird zu P1038 + P1039)
-    'COUSIN',		// Cousin / Cousine
-    'SCHWAGER',  	// Schwager / Schwägerin
-    'SCHWIEGERKIND',// Schwiegersohn / Schwiegertochter
-    'SCHWIEGERELTERN',// Schwiegervater / Schwiegermutter
+    'COUSIN',		// Cousin / Cousine (wird zu P1038 + P1039)
+    'SCHWAGER',  	// Schwager / Schwägerin (wird zu P1038 + P1039)
+    'SCHWIEGERKIND',// Schwiegersohn / Schwiegertochter (wird zu P1038 + P1039)
+    'SCHWIEGERELTERN',// Schwiegervater / Schwiegermutter (wird zu P1038 + P1039)
 	'P1038',	// Verwandter (sonstige)
 	'P53',		// Familie
 	'P3342',	// bedeutende Person (Freundschaft/Bekanntschaft)
@@ -126,6 +132,5 @@ const
 	'P13049',	// DDB-Personen-ID
 	'P9964',	// Kalliope-Verbund-ID
 	'P13226',	// LAGIS-Hessen-ID
-	'P496',		// ORCID-ID
-];
+	'P496'];	// ORCID-ID
 ?>
