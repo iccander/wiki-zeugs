@@ -188,7 +188,7 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 		}
 	}
 	$missing=array_diff($flatgnds,array_keys($QidByGND ?? []), [$gnd]);
-								
+
 	// Homepages
 	$urls=array_column((array)($lobid['homepage'] ?? []),'id');
 	$urls=array_filter($urls,'is_string');
@@ -207,20 +207,14 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 	}
 	// VIAF, ISNI, ORCID und Q-ID aus Lobid auslesen
 	$item['P227'][0]=quote($gnd);
-	foreach(($lobid["sameAs"] ?? []) as $ids ){
-		if (($pos=strpos($ids["id"],'viaf.org')) !== false) {$item['P214'][0]=quote(substr($ids["id"],$pos+14));} else {
-			if (($pos=strpos($ids["id"],'wikidata.org')) !== false) {$qid=substr($ids["id"],$pos+20);} else {
-				if (($pos=strpos($ids["id"],'isni.org')) !== false) {$item['P213'][0]=quote(substr($ids["id"],$pos+14));} else {
-					if ((strpos($ids["id"],'kalliope-verbund.info')) !== false) {$item['P9964'][0]=quote($gnd);} else {
-						if ((strpos($ids["id"],'deutsche-digitale-bibliothek.de')) !== false) {$item['P13049'][0]=quote($gnd);} else {
-							if ((strpos($ids["id"],'lagis-hessen')) !== false) {$item['P13226'][0]=quote($gnd);} else {
-								if (($pos=strpos($ids["id"],'orcid.org')) !== false) {$item['P496'][0]=quote(substr($ids["id"],$pos+10));}
-							}
-						}
-					}
-				}
-			}
-		}
+	foreach (($lobid["sameAs"] ?? []) as $ids) {
+		if (($pos = strpos($ids["id"],'viaf.org')) !== false) $item['P214'][0]= quote(substr($ids["id"],$pos + 14));
+		elseif (($pos = strpos($ids["id"],'wikidata.org')) !== false) $qid= substr($ids["id"],$pos + 20);
+		elseif (($pos = strpos($ids["id"],'isni.org')) !== false) $item['P213'][0]= quote(substr($ids["id"],$pos + 14));
+		elseif (strpos($ids["id"],'kalliope-verbund.info') !== false) $item['P9964'][0]= quote($gnd);
+		elseif (strpos($ids["id"],'deutsche-digitale-bibliothek.de') !== false) $item['P13049'][0]= quote($gnd);
+		elseif (strpos($ids["id"],'lagis-hessen') !== false) $item['P13226'][0]= quote($gnd);
+		elseif (($pos = strpos($ids["id"],'orcid.org')) !== false) $item['P496'][0]= quote(substr($ids["id"],$pos + 10));
 	}
 	if (empty($qid)) $qid=$QidByGND[$gnd];  // Wenn in Lobid keine Q-ID, dann aus Wikidata-Gesamtabruf
 	if (empty($qid)) {                      // und dann erst VIAF und ORCID match versuchen, 
@@ -245,11 +239,9 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 		$query.= ' } ?v rdfs:label ?nm; wdt:P31 ?gUri. BIND(STR(?nm) AS ?vn) } GROUP BY ?vn ?gUri';
 		$rows=sparqlfeld($query);
 		if (empty($item['P21'][0])) { // nur wenn in GND nicht belegt, was durchaus vorkommt
-			foreach ($rows as $row) {
-				switch ($row['g']['value'] ?? '') {
-					case $girlsname: $g++; break; // weibl. Vorname
-					case $boysname:  $g--; break; // männl. Vorname
-				}
+			foreach ($rows as $row) switch ($row['g']['value'] ?? '') {
+				case $girlsname: $g++; break; // weibl. Vorname
+				case $boysname:  $g--; break; // männl. Vorname
 			}
 			if ($g!=0) $item['P21'][0]=($g>0)?$w:$m;  //nur eindeutige Geschlechtszuordnung
 		}
@@ -257,9 +249,8 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 			if (empty($row['q']['value'])) continue;
 			$genus=$row['g']['value'] ?? '';
 			if (!empty($item['P21'][0])) { // nur die zum Geschlecht passenden Vornamen
-				if (($genus === $girlsname && $item['P21'][0] === $w) || ($genus === $boysname && $item['P21'][0] === $m)) {
+				if (($genus === $girlsname && $item['P21'][0] === $w) || ($genus === $boysname && $item['P21'][0] === $m))
 					$item['P735'][]='Q'.$row['q']['value'];
-				}
 			} elseif ($genus === $girlsname) $item['P735'][]='Q'.$row['q']['value'];  //Rückfallposition Unisex- auf Mädchenname (Andrea, Maria usw.)
 		}
 	}
