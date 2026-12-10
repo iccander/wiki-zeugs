@@ -15,7 +15,7 @@
 <img src="https://upload.wikimedia.org/wikipedia/commons/6/66/Wikidata-logo-en.svg" height="50" alt="Wikidata" lang="en" loading="lazy" align="middle"></p>
 <?php 
 include_once 'queries.php';
-$lobid=$item=$missing=$wirkung=$gnds=$QidByGND=$sexByQid=$union=[];
+$lobid=$item=$wirkung=$gnds=$QidByGND=$sexByQid=$union=[];
 $qs='';
 function flip(string $fullname):string {  // Bsp.: "Schwerin, Johann Christoph Herrmann, Graf von"
 	if (($p=strpos($fullname,', ')) !== false) return str_replace(',','',substr($fullname,$p+2)).' '.substr($fullname,0,$p);
@@ -145,22 +145,50 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 		}
 	}
 	$flatGnds=!empty($gnds) ? array_merge(...array_values($gnds)) : [];   // GNDs aus $gnds flachziehen
-	$allgnds=array_unique([...$flatGnds,$gnd]); // Dubletten entfernen; Qid der eigenen GND in Wikidata gleich mit nachschlagen
+	$flatgnds=array_unique([...$flatGnds,$gnd]); // Dubletten entfernen; Qid der eigenen GND in Wikidata gleich mit nachschlagen
 	$rows=sparqlfeld('SELECT DISTINCT (STRAFTER(STR(?u), "/entity/") AS ?qid) ?gnd (STRAFTER(STR(?sexUri), "/entity/") AS ?sex) WHERE { VALUES ?gnd { "'
-		.implode('" "',$allgnds).'" } ?u wdt:P227 ?gnd. OPTIONAL { ?u wdt:P21 ?sexUri. } }');
+		.implode('" "',$flatgnds).'" } ?u wdt:P227 ?gnd. OPTIONAL { ?u wdt:P21 ?sexUri. } }');
 	foreach ($rows as $row) if (!empty($row['gnd']['value']) && !empty($row['qid']['value'])) {
 		$QidByGND[$row['gnd']['value']]=$row['qid']['value'];                                   //Lookup-Tabelle für Qid u.
 		if (!empty($row['sex']['value'])) $sexByQid[$row['qid']['value']]=$row['sex']['value']; //... für Geschlecht (von Verwandten)
-	}
-	foreach ($gnds as $property => $values) { // GNDs den jeweiligen Wikidata-Eigenschaften zuordnen
-		foreach ($values as $lobidGND) {
-			if (!empty($QidByGND[$lobidGND])) { 
-				if ($property === 'ELTERN')   // Mutter oder Vater (Fallback)
-					$item[($sexByQid[$QidByGND[$lobidGND]] ?? '') === $w ?'P25':'P22'][]=$QidByGND[$lobidGND];
-				else $item[$property][]=$QidByGND[$lobidGND]; 
-			} else $missing[]=$lobidGND;
+	} 
+	$missing = array_diff($flatgnds,array_keys($QidByGND ?? []),[$gnd]);			// Noch nicht identifizierte GNDs von Orten, Verwandten usw.
+	if (!empty($missing)) foreach ((lobid($missing)['member'] ?? []) as $member) {  // mit einem gesammelten Lobid-Abruf einlesen 
+		$saQid = $saViaf = $saGeoname = $saBNF = $saLoC = $saSex = null;
+		foreach (($member['sameAs'] ?? []) as $sameAs) {							// und einzeln durchkämmen nach sameAs-IDs wie VIAF usw.
+			$sameAsId = $sameAs['id'] ?? '';
+			if ($sameAsId === '') continue;
+			if (str_contains($sameAsId,'wikidata.org/entity/')) { $saQid = basename(parse_url($sameAsId, PHP_URL_PATH) ?: ''); break;} 
+			elseif (str_contains($sameAsId,'viaf.org/viaf/')) $saViaf = basename(parse_url($sameAsId, PHP_URL_PATH) ?: '');
+			elseif (str_contains($sameAsId,'sws.geonames.org/')) $saGeoname = basename(parse_url($sameAsId, PHP_URL_PATH) ?: '');
+			elseif (preg_match('~data\.bnf\.fr/(ark:/[^/?#]+)~', $sameAsId, $match)) $saBNF = $match[1];
+			elseif (str_contains($sameAsId, 'id.loc.gov/authorities/')) $saLoC = basename(parse_url($sameAsId, PHP_URL_PATH) ?: '');
+		}
+		if (!$saQid) {		$subselects=[];  // Nur wenn kein Wikidata-Eintrag in den Lobid-GND-Daten Qid per SPARQL suchen
+			if ($saViaf)	$subselects[]='{ ?u wdt:P214 "'. $saViaf.'". }';
+			if ($saGeoname)	$subselects[]='{ ?u wdt:P1566 "'.$saGeoname.'". }';
+			if ($saBNF)		$subselects[]='{ ?u wdt:P268 "'. $saBNF .'". }';
+			if ($saLoC)		$subselects[]='{ ?u wdt:P244 "'. $saLoC .'". }';
+			if ($subselects) {
+				$row=sparql('SELECT DISTINCT (STRAFTER(STR(?u),"/entity/") AS ?q) (STRAFTER(STR(?sexUri),"/entity/") AS ?sex) WHERE {'
+					.implode(' UNION ',$subselects).' OPTIONAL { ?u wdt:P21 ?sexUri. } } ORDER BY DESC(BOUND(?sexUri)) DESC(?sex)');
+				$saQid = $row['q']['value'] ?? null;
+				$saSex = $row['sex']['value'] ?? null;
+			}
+		}
+		if ($saQid) {
+			$QidByGND[$member['gndIdentifier']]=$saQid;
+			if ($saSex) $sexByQid[$saQid] = $saSex;
+		}
+	} 
+	foreach ($gnds as $property => $values) {  // GNDs den jeweiligen Wikidata-Eigenschaften zuordnen
+		foreach ($values as $lobidGND) if (!empty($QidByGND[$lobidGND])) { // Mutter oder Vater (Fallback)
+			if ($property === 'ELTERN') $item[($sexByQid[$QidByGND[$lobidGND]] ?? '') === $w ? 'P25' : 'P22'][]= $QidByGND[$lobidGND];
+			else $item[$property][]= $QidByGND[$lobidGND];
 		}
 	}
+	$missing=array_diff($flatgnds,array_keys($QidByGND ?? []), [$gnd]);
+								
 	// Homepages
 	$urls=array_column((array)($lobid['homepage'] ?? []),'id');
 	$urls=array_filter($urls,'is_string');
