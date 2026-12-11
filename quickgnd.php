@@ -13,7 +13,8 @@
 <img src="https://upload.wikimedia.org/wikipedia/commons/c/c7/Commons_to_Wikidata_QuickStatements.svg" height="50" alt="Quickstatements" lang="en" loading="lazy" align="middle"> 
 <img src="https://upload.wikimedia.org/wikipedia/commons/a/ac/Tabler-icons_arrow-big-right-lines-filled.svg" alt="=>" lang="en" loading="lazy" align="middle"> 
 <img src="https://upload.wikimedia.org/wikipedia/commons/6/66/Wikidata-logo-en.svg" height="50" alt="Wikidata" lang="en" loading="lazy" align="middle"></p>
-<?php 
+<?php
+include_once 'const.php';
 include_once 'queries.php';
 $lobid=$item=$wirkung=$gnds=$QidByGND=$sexByQid=$union=[];
 $qs='';
@@ -36,7 +37,7 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 
 // Auslesen spezieller Eigenschaften insb. Namen
 	$vornamen= ($lobid["realNameOfThePerson"][0]["forename"][0] ?? '')	// "Johann Christoph Friedrich" von Schiller
-		.' '.$lobid["preferredNameEntityForThePerson"]["forename"][0] ?? '';	// "Friedrich" Schiller
+		.' '.($lobid["preferredNameEntityForThePerson"]["forename"][0] ?? '');	// "Friedrich" Schiller
 	$vornamen=preg_replace('/(?<!-)\b\p{L}\.(?:[\s-]*\p{L}\.)*(?![-\p{L}])\s*/u','',$vornamen); // Initialen wie H., H. J., H.-J. entfernen
 	$vornamen=array_unique(preg_split('/\s+/',trim($vornamen),-1,PREG_SPLIT_NO_EMPTY)); // [Johann] [Christoph] [Friedrich] -([Friedrich])
 	$famname =trim($lobid["preferredNameEntityForThePerson"]["surname"][0] ?? '');
@@ -53,99 +54,35 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 		if (!empty($pseudonym["label"])) $item['P742'][]=quote(flip($pseudonym["label"]));
 	}
 	if (!empty($lobid["academicDegree"][0])) {
-		$degrees=[					 // https://de.wikipedia.org/wiki/Liste_akademischer_Grade_(Deutschland)
-		'Dr.med.dent.'=>'Q12198834', // vom speziellen zum allgemeinen
-		'Dr.med.vet.'=>'Q1862897',
-		'Dr.med.'=>'Q913404','Dr.rer.medic.'=>'Q913404','Dr.rer.med.'=>'Q913404','Dr.sc.med.'=>'Q913404','Dr.sc.hum.'=>'Q913404',
-		'Dr.rer.nat.'=>'Q503765',
-		'Dr.phil.nat.'=>'Q503765',
-		'Dr.-Ing.'=>'Q1253774','Dr.Ing.'=>'Q1253774',
-		'Dr.phil.'=>'Q46996674',
-		'Dr.beiderRechte'=>'Q2754873','DoktorbeiderRechte'=>'Q2754873',
-		'Dr.iur.'=>'Q959320','Dr.jur.'=>'Q959320',
-		'Dr.rer.pol.'=>'Q11408904',
-		'Dr.oec.'=>'Q11408904',
-		'Dr.agr.'=>'Q11408914','Dr.sc.agr.'=>'Q11408914',
-		'Dr.sc.techn.'=>'Q17281125',
-		'Dr.sc.'=>'Q2248352',
-		'Dr.theol.'=>'Q1233889',
-		'PhD'=>'Q752297','Ph.D.'=>'Q752297',
-		'Dr.'=>'Q849697','Doktor'=>'Q849697',
-		'Dipl.-Ing.'=>'Q25929244','Dipl.Ing.'=>'Q25929244',  // Nicht-Doktorgrade
-		'Mag.'=>'Q1589434',
-		'MasterofLaws'=>'Q754848','LL.M.'=>'Q754848',
-		'MasterofBusinessAdministration'=>'Q191701','MBA'=>'Q191701','M.B.A.'=>'Q191701',
-		'Master'=>'Q183816'];
 		$grad=str_replace(' ','', $lobid["academicDegree"]); // "Dr. med. dent." --> "Dr.med.dent.")
-		foreach ($degrees as $degree =>$degreeqid) {  
+		foreach (DEGREES as $degree =>$degreeqid) {  
 			$grad =str_ireplace($degree,'',$grad,$count);
 			if ($count > 0) $item['P512'][]=$degreeqid;
 		}
 	}
-	// Geschlecht
-	$m='Q6581097'; $w='Q6581072';  // männlich/weiblich (P21) 
+	// Geschlecht 
 	switch (substr(strrchr($lobid["gender"][0]["id"] ?? '',"#"),1)){
-		case 'male': $item['P21'][0]=$m; break;
-		case 'female': $item['P21'][0]=$w; break;
+		case 'male': $item['P21'][0]= MALE; break;
+		case 'female': $item['P21'][0]= FEMALE; break;
 	}
 	// Lebensdaten
-	$tag='T00:00:00Z/11';
-	$jahr='-00-00T00:00:00Z/9';
 	foreach (['dateOfBirth'=>'P569','dateOfDeath'=>'P570'] as $field=>$prop) {
 		$len=strlen($date=$lobid[$field][0] ?? '');
-		if ($len === 4)  $item[$prop][0]='+'.$date.$jahr;
-		if ($len === 10) $item[$prop][0]='+'.$date.$tag;
+		if ($len === 4)  $item[$prop][0]='+'.$date.JAHRGENAU;
+		if ($len === 10) $item[$prop][0]='+'.$date.TAGGENAU;
 	}
 	if (($period=trim($lobid["periodOfActivity"][0] ?? '')) !== '')
-		strlen($period) === 4 ? $item['P1317'][]='+'.$period.$jahr : $wirkung=preg_split('/\s*-\s*/', $period);
+		strlen($period) === 4 ? $item['P1317'][]='+'.$period.JAHRGENAU : $wirkung=preg_split('/\s*-\s*/', $period);
 	if (!empty($wirkung[1])) {
-		if (strlen($wirkung[1])===4) $item['P2032'][]='+'.$wirkung[1].$jahr;
-		if (strlen($wirkung[0])===4) $item['P2031'][]='+'.$wirkung[0].$jahr;
+		if (strlen($wirkung[1])===4) $item['P2032'][]='+'.$wirkung[1].JAHRGENAU;
+		if (strlen($wirkung[0])===4) $item['P2031'][]='+'.$wirkung[0].JAHRGENAU;
 	}
 	// Lobid-Kennung => Wikidata Property, mit GND-IDs --> z.B. $lobid["placeOfBirth"][0]["id"]
 	// https://d-nb.info/standards/elementset/gnd#acquaintanceshipOrFriendship
-	$verwandte='P1038';
-	$properties=['placeOfBirth'=>'P19',
-	'placeOfDeath'=>'P20',
-	'placeOfActivity'=>'P937',
-	'titleOfNobility'=>'P97',
-	'professionOrOccupation'=>'P106', //z.B. https://lobid.org/gnd/13732569X
-	'fieldOfStudy'=>'P812',  //z.B. https://lobid.org/gnd/1311448969
-	'fieldOfActivity'=>'P101', 
-	'hasChild'=>'P40', // z.B. https://lobid.org/gnd/1136749489
-	'hasSibling'=>'P3373',
-	'hasSpouse'=>'P26',
-	'professionalRelationship'=>'P1327',
-	'hasColleague'=>'P1327',  // same, https://d-nb.info/standards/elementset/agrelon#hasColleague
-	'hasBusinessPartner'=>'P1327',
-	'hasEmployer'=>'P108',
-	'memberOf'=>'P463',
-	'acquaintanceshipOrFriendship'=>'P3342', // https://lobid.org/gnd/135461710X
-	'hasFriend'=>'P3342',  // same, https://d-nb.info/standards/elementset/agrelon#hasFriend
-	'memberOfTheFamily'=>'P53',
-	'relatedWork'=>'P800', // bedeutendes Werk (P800) = relevantes wissenschaftliches oder künstlerisches Werk des Subjekts
-	'playedInstrument'=>'P1303',  // https://d-nb.info/standards/elementset/gnd#playedInstrument
-	'affiliation'=>'P463', // hier hatte ich usrspr. P1416, zu P463 (Mitglied von) 
-	'hasAssociate'=>'P463',// geändert, da P1416 bei Wikidata-Personen selten genutzt wird.
-	'relatedCorporateBody'=>'P1416', //same, https://d-nb.info/standards/elementset/gnd#relatedCorporateBody
-	'hasTeacher'=>'P1066', // WD: student of, https://d-nb.info/standards/elementset/agrelon#hasTeacher 
-	'hasStudent'=>'P802', // https://d-nb.info/standards/elementset/agrelon#hasStudent
-	'functionOrRole'=>'P39',
-	'hasParent'=>'ELTERN', //https://lobid.org/gnd/11871791X
-	'hasAuntUncle'=>'ONKELTANTE', // Q in 'P1038' erforderlich --> $family;   https://www.wikidata.org/wiki/Property:P1039
-	'hasGrandParent'=>'OMAOPA', // https://lobid.org/gnd/118842269.json
-	'hasNieceNephew'=>'NICHTENEFFE',
-	'hasGrandChild'=>'ENKEL',
-	'familialRelationship'=>$verwandte // Sammelbecken nicht diversifizierter Familienangehöriger
-	];
-	$familymap=['OMAOPA' => [$m => 'Q9238344', $w => 'Q9235758'],
-		'ONKELTANTE' => [$m => 'Q76557',$w => 'Q76507'],
-		'ENKEL' => [$m => 'Q11921506',$w => 'Q19756330'],
-		'NICHTENEFFE' => [$m => 'Q15224724',$w => 'Q3403377']];
-	foreach (array_keys($properties) as $property) { // gebündelte SPARQL-Abfrage aller in $properties definierten GNDs auf einmal
+	foreach (array_keys(PROPERTIES) as $property) { // gebündelte SPARQL-Abfrage aller in PROPERTIES definierten GNDs auf einmal
 		foreach (($lobid[$property] ?? []) as $prop) {
 			$lobidGND=substr(strrchr($prop["id"], "/"), 1);
-			$lobidGND && $gnds[$properties[$property]][]=$lobidGND;
+			$lobidGND && $gnds[PROPERTIES[$property]][]=$lobidGND;
 		}
 	}
 	$flatGnds=!empty($gnds) ? array_merge(...array_values($gnds)) : [];   // GNDs aus $gnds flachziehen
@@ -187,7 +124,7 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 	} 
 	foreach ($gnds as $property => $values) {  // GNDs den jeweiligen Wikidata-Eigenschaften zuordnen
 		foreach ($values as $lobidGND) if (!empty($QidByGND[$lobidGND])) { // Mutter oder Vater (Fallback)
-			if ($property === 'ELTERN') $item[($sexByQid[$QidByGND[$lobidGND]] ?? '') === $w ? 'P25' : 'P22'][]= $QidByGND[$lobidGND];
+			if ($property === 'ELTERN') $item[($sexByQid[$QidByGND[$lobidGND]] ?? '') === FEMALE ? 'P25' : 'P22'][]= $QidByGND[$lobidGND];
 			else $item[$property][]= $QidByGND[$lobidGND];
 		}
 	}
@@ -211,14 +148,15 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 	}
 	// VIAF, ISNI, ORCID und Q-ID aus Lobid auslesen
 	$item['P227'][0]=quote($gnd);
-	foreach (($lobid["sameAs"] ?? []) as $ids) {
-		if (($pos = strpos($ids["id"],'viaf.org')) !== false) $item['P214'][0]= quote(substr($ids["id"],$pos + 14));
-		elseif (($pos = strpos($ids["id"],'wikidata.org')) !== false) $qid= substr($ids["id"],$pos + 20);
-		elseif (($pos = strpos($ids["id"],'isni.org')) !== false) $item['P213'][0]= quote(substr($ids["id"],$pos + 14));
-		elseif (strpos($ids["id"],'kalliope-verbund.info') !== false) $item['P9964'][0]= quote($gnd);
-		elseif (strpos($ids["id"],'deutsche-digitale-bibliothek.de') !== false) $item['P13049'][0]= quote($gnd);
-		elseif (strpos($ids["id"],'lagis-hessen') !== false) $item['P13226'][0]= quote($gnd);
-		elseif (($pos = strpos($ids["id"],'orcid.org')) !== false) $item['P496'][0]= quote(substr($ids["id"],$pos + 10));
+	foreach (array_column($lobid['sameAs'] ?? [],'id') as $saID) {
+		if (($pos = strpos($saID,'viaf.org')) !== false) $item['P214'][0]= quote(substr($saID,$pos + 14));
+		elseif (($pos = strpos($saID,'wikidata.org')) !== false) $qid= substr($saID,$pos + 20);
+		elseif (($pos = strpos($saID,'isni.org')) !== false) $item['P213'][0]= quote(substr($saID,$pos + 14));
+		elseif (($pos = strpos($saID,'orcid.org')) !== false) $item['P496'][0]= quote(substr($saID,$pos + 10));
+		elseif (strpos($saID,'filmportal.de') !== false) $item['P2639'][0]= quote(substr(rtrim($saID,'/'),-32));
+		else foreach (GNDPORTALE as $portal => $prop) if (str_contains($saID,$portal)) { // Kalliope, Lagis, Saebi ...
+			$item[$prop][0] = $item['P227'][0]; break;  // $item['P227'][0]==quote($gnd), s.o.
+		}
 	}
 	if (empty($qid)) $qid=$QidByGND[$gnd];  // Wenn in Lobid keine Q-ID, dann aus Wikidata-Gesamtabruf
 	if (empty($qid)) {                      // und dann erst VIAF und ORCID match versuchen, 
@@ -234,28 +172,26 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 		if (!empty($row['q']['value'])) $item['P734'][0]=$row['q']['value'];
 	}
 	$g=0; // Q-ID der Vornamen mit Geschlecht nach kleinstem numerischem QID-Wert
-	$boysname ='Q12308941';
-	$girlsname='Q11879590';
 	if (is_array($vornamen) && $vornamen) { // wenn Array > 0
 		$query='SELECT ?vn (MIN(xsd:integer(STRAFTER(STR(?v), "/entity/Q"))) AS ?q) (STRAFTER(STR(?gUri), "/entity/") AS ?g)
-		WHERE { VALUES ?gUri { wd:'.$boysname.' wd:'.$girlsname.' } VALUES ?nm { ';
+		WHERE { VALUES ?gUri { wd:'.BOYSNAME.' wd:'.GIRLSNAME.' } VALUES ?nm { ';
 		foreach ($vornamen as $vorname) $query.=' '.quote($vorname).'@de '.quote($vorname) . '@mul';
 		$query.= ' } ?v rdfs:label ?nm; wdt:P31 ?gUri. BIND(STR(?nm) AS ?vn) } GROUP BY ?vn ?gUri';
 		$rows=sparqlfeld($query);
 		if (empty($item['P21'][0])) { // nur wenn in GND nicht belegt, was durchaus vorkommt
 			foreach ($rows as $row) switch ($row['g']['value'] ?? '') {
-				case $girlsname: $g++; break; // weibl. Vorname
-				case $boysname:  $g--; break; // männl. Vorname
+				case GIRLSNAME: $g++; break; // weibl. Vorname
+				case BOYSNAME:  $g--; break; // männl. Vorname
 			}
-			if ($g!=0) $item['P21'][0]=($g>0)?$w:$m;  //nur eindeutige Geschlechtszuordnung
+			if ($g!=0) $item['P21'][0]=($g>0)? FEMALE : MALE;  //nur eindeutige Geschlechtszuordnung
 		}
 		foreach ($rows as $row) {
 			if (empty($row['q']['value'])) continue;
 			$genus=$row['g']['value'] ?? '';
 			if (!empty($item['P21'][0])) { // nur die zum Geschlecht passenden Vornamen
-				if (($genus === $girlsname && $item['P21'][0] === $w) || ($genus === $boysname && $item['P21'][0] === $m))
+				if (($genus === GIRLSNAME && $item['P21'][0] === FEMALE) || ($genus === BOYSNAME && $item['P21'][0] === MALE))
 					$item['P735'][]='Q'.$row['q']['value'];
-			} elseif ($genus === $girlsname) $item['P735'][]='Q'.$row['q']['value'];  //Rückfallposition Unisex- auf Mädchenname (Andrea, Maria usw.)
+			} elseif ($genus === GIRLSNAME) $item['P735'][]='Q'.$row['q']['value'];  //Rückfallposition Unisex- auf Mädchenname (Andrea, Maria usw.)
 		}
 	}
 
@@ -291,7 +227,8 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 		$query='SELECT ?itemLabel ?itemDescription (YEAR(?dob) AS ?geb) (YEAR(?dod) AS ?tod) WHERE { VALUES ?item { wd:'.$qid.
 		' } OPTIONAL { ?item wdt:P569 ?dob. } OPTIONAL { ?item wdt:P570 ?dod. } SERVICE wikibase:label {bd:serviceParam wikibase:language "de,mul,en,fr,it".}}';
 		$row=sparql($query);
-		$feld=$row['itemLabel']['value'].' | '.$row['geb']['value'].'-'.$row['tod']['value'].' | '.$row['itemDescription']['value'];
+		$feld = ($row['itemLabel']['value'] ?? '').' | '.($row['geb']['value'] ?? '').'-'
+			.($row['tod']['value'] ?? '').' | '.($row['itemDescription']['value'] ?? '');
 		echo '<select id="wikidata" style="background-color:White;width:350px"><option value="">'.$feld.'</option></select></div>';
 		} 
 	echo "{$qslabel}</label>\n";
@@ -299,22 +236,19 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 	$qs.="{$ref}Lmul\t\"{$label}\"\n{$ref}Lde\t\"{$label}\"\n"; //mul: "Standard für alle Sprachen"
 	if (empty($qid)) $qs.="{$ref}P31\tQ5\n"; // Mensch nur bei neuem Eintrag
 
-	$gndheute="\tS248\tQ36578\tS227\t\"{$gnd}\"\tS813\t+".date('Y-m-d').$tag."\n";
+	$gndheute="\tS248\tQ36578\tS227\t\"{$gnd}\"\tS813\t+".date('Y-m-d').TAGGENAU."\n";
 
 	foreach ($item as $prop => $vals) $item[$prop]=array_unique($vals);  // Dubletten innerhalb derselben Property
-	$family=array_unique(array_merge(  // property-übergreifende Bereinigung von potentiell doppelten Verwandtenangaben
-		$item['P22'] ?? [],$item['P25'] ?? [],$item['P40'] ?? [],$item['P3373'] ?? [],$item['P26'] ?? [],
-		$item['OMAOPA'] ?? [],$item['ONKELTANTE'] ?? [],$item['NICHTENEFFE'] ?? [],$item['ENKEL'] ?? []));
-	$item[$verwandte]=array_values(array_diff($item[$verwandte] ?? [],$family));
-
-	foreach (array_keys($item) as $key) {
+	foreach (['P22','P25','P26','P40','P1290','P3373','P3448' ...array_keys(FAMILYMAP)] as $key) // property-übergreifende Bereinigung potentiell doppelter Verwandtenangaben
+    if (!empty($item[$key])) $item[VERWANDTE]=array_diff($item[VERWANDTE] ?? [],$item[$key]);
+	foreach (array_unique([...SORTIERUNG, ...array_keys($item)]) as $key) {
 		if (empty($item[$key])) continue;
 		foreach ($item[$key] as $i) {
 			if (empty($i)) continue;
-			if (isset($familymap[$key])) { // Spezialfälle Verwandte P1038 mit P1039-Qualifikator
+			if (isset(FAMILYMAP[$key])) { // Spezialfälle Verwandte P1038 mit P1039-Qualifikator
 				$sex=$sexByQid[$i] ?? '';  // Geschlecht aus GND-SPARQL-Abfrage
-				$qs.= "{$ref}{$verwandte}\t{$i}";
-				if (!empty($familymap[$key][$sex])) $qs .= "\tP1039\t".$familymap[$key][$sex];
+				$qs .= $ref.VERWANDTE."\t".$i;
+				if (!empty(FAMILYMAP[$key][$sex])) $qs .= "\tP1039\t".FAMILYMAP[$key][$sex];
 				$qs .= $gndheute;
 				continue;
 			}                // Ausgabe des Statements
