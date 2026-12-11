@@ -131,21 +131,12 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 	$missing=array_diff($flatgnds,array_keys($QidByGND ?? []), [$gnd]);
 
 	// Homepages
-	$urls=array_column((array)($lobid['homepage'] ?? []),'id');
-	$urls=array_filter($urls,'is_string');
-	if ($urls) $item['P973']=array_map('quote',$urls);
+	if ($urls=array_filter(array_column((array)($lobid['homepage'] ?? []),'id'),'is_string')) $item['P973']=array_map('quote',$urls);
 
-	// Sprache
-	foreach(($lobid["languageCode"] ?? []) as $spr) if (($pos=strpos($spr["id"],'iso639-2'))!==false){
-		$iso=substr($spr["id"],$pos+9);
-		switch($iso){
-			case 'ger': $item['P1412'][]="Q188"; break;
-			case 'eng': $item['P1412'][]="Q1860"; break;
-			case 'fre': $item['P1412'][]="Q150"; break;
-			default: $query='SELECT (STRAFTER(STR(?u),"/entity/") AS ?q) WHERE {?u wdt:P219 "'.$iso.'"}';
-					 $item['P1412'][]=sparql($query)['q']['value'];
-		}
-	}
+	// Sprachen
+	foreach(($lobid['languageCode'] ?? []) as $spr) if (($pos=strpos($spr['id'] ?? '','iso639-2/')) !== false)
+		$item['P1412'][]= SPRACHEN[substr($spr['id'], $pos + 9)] ?? '';
+								
 	// VIAF, ISNI, ORCID und Q-ID aus Lobid auslesen
 	$item['P227'][0]=quote($gnd);
 	foreach (array_column($lobid['sameAs'] ?? [],'id') as $saID) {
