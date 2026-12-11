@@ -35,15 +35,17 @@ if ($gnd !== '') $lobid=lobid($gnd);
 if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 
 // Auslesen spezieller Eigenschaften insb. Namen
-	$vornamen=$lobid["preferredNameEntityForThePerson"]["forename"][0] ?? '';
+	$vornamen= ($lobid["realNameOfThePerson"][0]["forename"][0] ?? '')	// "Johann Christoph Friedrich" von Schiller
+		.' '.$lobid["preferredNameEntityForThePerson"]["forename"][0] ?? '';	// "Friedrich" Schiller
 	$vornamen=preg_replace('/(?<!-)\b\p{L}\.(?:[\s-]*\p{L}\.)*(?![-\p{L}])\s*/u','',$vornamen); // Initialen wie H., H. J., H.-J. entfernen
-	$vornamen=preg_split('/\s+/',trim($vornamen),-1,PREG_SPLIT_NO_EMPTY);
+	$vornamen=array_unique(preg_split('/\s+/',trim($vornamen),-1,PREG_SPLIT_NO_EMPTY)); // [Johann] [Christoph] [Friedrich] -([Friedrich])
 	$famname =trim($lobid["preferredNameEntityForThePerson"]["surname"][0] ?? '');
+	$von=$lobid["preferredNameEntityForThePerson"]["prefix"][0] ?? '';
+	if ($von && !str_ends_with($von, "'")) $von.=' ';  // "d'Alembert" oder "l'Hôpital" ohne Leerzeichen nach Adelsprädikat
 	$label=flip($lobid["preferredName"] ?? '');
 
 	if ($info=array_filter((array)($lobid["biographicalOrHistoricalInformation"] ?? [])))
-		$item['Dde'][0]=quote(implode(', ', $info));
-	// Implode statt Schleife! Bsp.: https://lobid.org/gnd/107830498X.json
+		$item['Dde'][0]=quote(implode(', ', $info)); // statt Schleife! Bsp.: https://lobid.org/gnd/107830498X.json
 
 	foreach (($lobid["variantName"]??[]) as $alias) $item["Ade"][]=quote(flip($alias));
 
@@ -71,6 +73,8 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 		'Dr.'=>'Q849697','Doktor'=>'Q849697',
 		'Dipl.-Ing.'=>'Q25929244','Dipl.Ing.'=>'Q25929244',  // Nicht-Doktorgrade
 		'Mag.'=>'Q1589434',
+		'MasterofLaws'=>'Q754848','LL.M.'=>'Q754848',
+		'MasterofBusinessAdministration'=>'Q191701','MBA'=>'Q191701','M.B.A.'=>'Q191701',
 		'Master'=>'Q183816'];
 		$grad=str_replace(' ','', $lobid["academicDegree"]); // "Dr. med. dent." --> "Dr.med.dent.")
 		foreach ($degrees as $degree =>$degreeqid) {  
@@ -222,11 +226,11 @@ if (!empty($lobid["type"][0])) { // wenn GND gültig/vorhanden
 		if (!empty($item['P496'][0])) $union[]='{?u wdt:P496 '.$item['P496'][0].'}'; // ORCID in LOBID vorhanden
 		if ($union) $qid=sparql('SELECT (STRAFTER(STR(?u), "/entity/") AS ?q) WHERE {'.implode(' UNION ',$union).'} GROUP BY ?u')['q']['value'] ?? '';
 	}
-	// Q-ID des Familiennamen - erstmal noch ohne Adelstitel "von"
-	if (!empty($famname)) {  // es gibt auch Fälle, in denen es keinen Familiennamen hat
-		$query='SELECT (STRAFTER(STR(?u), "/entity/") AS ?q) WHERE {?u wdt:P31 ?s; rdfs:label ?label.?s wdt:P279* wd:Q101352. VALUES ?label { '
-			.quote($famname).'@de '.quote($famname).'@mul } BIND(IF(LANG(?label)="de",0,1) AS ?prio) } ORDER BY ASC(?prio) ASC(STRLEN(STR(?u))) ASC(?u)';
-		$row=sparql($query);
+	// Q-ID des Familiennamen mit Priorisierung des spezifischeren Adelsnamens (mit von länger als ohne) und Sprache (de alphabetisch vor mul)
+	if (!empty($famname)) {  // es gibt auch seltene Fälle ohne Familiennamen
+		$row=sparql('SELECT DISTINCT (STRAFTER(STR(?u), "/entity/") AS ?q) WHERE { ?u wdt:P31 ?s; rdfs:label ?lbl. ?s (wdt:P279*) wd:Q101352. VALUES ?lbl {' 
+			.(!empty($von) ? quote(trim($von.$famname)).'@de '.quote(trim($von.$famname)).'@mul ' : '')
+            .quote($famname).'@de '.quote($famname).'@mul}} ORDER BY DESC (STRLEN(STR(?lbl))) (LANG(?lbl)) (STRLEN(STR(?u)))');
 		if (!empty($row['q']['value'])) $item['P734'][0]=$row['q']['value'];
 	}
 	$g=0; // Q-ID der Vornamen mit Geschlecht nach kleinstem numerischem QID-Wert
